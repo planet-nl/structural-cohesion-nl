@@ -1,52 +1,70 @@
-#!/usr/bin/env python
-# coding: utf-8
+r"""
+05_descriptive_output.py (runs inside the CBS Remote Access environment)
 
-# This notebook goes through all of the previous notebook's outputs (01-06), and collects the necessary pieces in correct format into an output folder.
+Collects the descriptive statistics of the panel and the results of 01 and 04 into
+the dated output folder that is submitted for the CBS output check. Everything in
+it is aggregated (counts, means, standard deviations, quantiles, correlations).
 
-# In[3]:
+Inputs
+  data/global_properties_{date}.csv                 from 01_build_ego_networks.py
+  data/sample_size.csv, data/panel_{date}.csv.gz    from 03_build_panel.py
+  data/clustering_*.csv                             from 04_trajectory_clustering.py
+
+Outputs (output_{date}/)
+  global_properties.csv                 network sizes per layer and year (Fig. 1A-C, Table SI2)
+  sample_sizes.csv                      sample and panel sizes per year (Table SI6)
+  01_distributions.xlsx                 binned distributions of the model variables
+  correlation_table.xlsx                correlations of the model variables (Fig. SI10)
+  all_vars_count_mean_std.xlsx          yearly count, mean, std and quantiles (Fig. 1D-H, Tables SI3-SI5)
+  num_years_in_sample.csv               number of years each person is observed (Fig. SI11)
+  difference_table_closure_2011_2021.xlsx  closure by demographic group, 2011 and 2021 (Figs. SI12-SI13)
+  clustering_closure_results.csv, clustering_degree_results.csv,
+  clustering_degree_closure_pivot.csv   trajectory clusters (Fig. 3)
+
+Next: 06_decomposition_bootstrap.py
+"""
+
+# %%
 
 
 import pandas as pd
 import numpy as np
 import os
 from shutil import copy
-import glob                    # RR2: find the latest date-stamped files
-from datetime import date      # RR2: dated output folder
-import numpy as np
+import glob
+from datetime import date
 from warnings import filterwarnings
 filterwarnings('ignore')
 
 layers = ["school","work","family","neighbor","household"]
 
-output_folder = f"output_{date.today():%Y_%m_%d}"  # RR2: dated output folder
+output_folder = f"output_{date.today():%Y_%m_%d}"  # dated output folder
 
 if not os.path.exists(output_folder):
     os.mkdir(output_folder)
 
 
-# ## Global properties (Figure 1, SI)
+# ## Global properties (Fig. 1A-C, Table SI2)
 # 
-# From the notebook `01_data_network_cloure_geo_prep.ipynb`.
+# From `01_build_ego_networks.py`.
 
-# In[ ]:
-
-
-_ = copy(sorted(glob.glob("data/global_properties_20*.csv"))[-1],f"{output_folder}/global_properties.csv")  # RR2: Table SI1 from code/01 (CPNN)
+# %%
 
 
-# ## Distributions from 50k sample for regression variables (SI)
+_ = copy(sorted(glob.glob("data/global_properties_20*.csv"))[-1],f"{output_folder}/global_properties.csv")  # latest run of 01_build_ego_networks.py
+
+
+# ## Distributions from 50k sample for regression variables
 # 
-# From the `03_panel_database.ipynb`.
+# From `03_build_panel.py`.
 
-# In[5]:
-
-
-all_data = pd.read_csv(sorted(glob.glob("data/panel_*.csv.gz"))[-1])  # RR2: panel from code/03
-# with pd.option_context('display.max_rows',999):
-#     display(all_data.head(2).T)
+# %%
 
 
-# In[44]:
+all_data = pd.read_csv(sorted(glob.glob("data/panel_*.csv.gz"))[-1])  # latest panel from 03_build_panel.py
+
+
+# %%
 
 
 def get_yearly_distr(var,low=0,high=1,bw=0.01,bw_digits=2,is_categorical=True,replace_small=False):
@@ -64,7 +82,6 @@ def get_yearly_distr(var,low=0,high=1,bw=0.01,bw_digits=2,is_categorical=True,re
         format = f'{{:.{bw_digits:.0f}f}}'
         filtered_data = all_data[~pd.isnull(all_data[f"{var}"])].copy()
         filtered_data[f"{var}_trunc"] = ((filtered_data[var]+1e-10 - low)//bw).map(int)
-        # display(filtered_data[[var,f"{var}_trunc"]].head())
         res = filtered_data[(filtered_data[var]<high)&(filtered_data[var]>low)].pivot_table(index="year",columns=f"{var}_trunc",values="label",aggfunc="count")
         res.columns = res.columns.map(lambda c: format.format(c*bw + low))
         del filtered_data[f"{var}_trunc"]
@@ -87,10 +104,10 @@ def get_yearly_distr(var,low=0,high=1,bw=0.01,bw_digits=2,is_categorical=True,re
     return res
 
 
-# In[ ]:
+# %%
 
 
-# sample sizes
+# sample sizes (Table SI6)
 sample_sizes = pd.concat([
     pd.read_csv("data/sample_size.csv",index_col=0),
     (all_data[~all_data["delta_degree"].isnull()]
@@ -110,18 +127,16 @@ sample_sizes = pd.concat([
         .rename(columns={"label":"panel_sample_size_>age=12"})
     )
 ],axis=1).fillna(0)
-display(sample_sizes)
-sample_sizes.to_csv(f"{output_folder}/sample_sizes.csv",header=True,index=False)  # RR2: fixed "}}" typo in the path
+sample_sizes.to_csv(f"{output_folder}/sample_sizes.csv",header=True,index=False)
 
 
-# In[46]:
+# %%
 
 
 distribution_output_collection = []
 # demographic variables
 for var in ["gender","age_group","is_migrant","educ_level","household_income_quartile"]:
     distr = get_yearly_distr(var,is_categorical=True)
-    # display(distr)
     distribution_output_collection.append(distr)
 # other model variables
 distr = get_yearly_distr("degree_total",0,480,10,0,is_categorical=False).fillna(0)
@@ -165,7 +180,7 @@ for layer in layers:
     distribution_output_collection.append(distr)
 
 
-# In[ ]:
+# %%
 
 
 # writing each distribution into a different sheet in the same excel file
@@ -177,10 +192,10 @@ with pd.ExcelWriter(f"{output_folder}/01_distributions.xlsx",mode="w") as p:
         table.to_excel(p,sheet_name = sheet_name,index_label=sheet_name)
 
 
-# ## Correlation table (SI)
+# ## Correlation table (Fig. SI10)
 # 
 
-# In[23]:
+# %%
 
 
 var_of_interest = [
@@ -201,15 +216,15 @@ var_of_interest = [
 ]
 
 
-# In[24]:
+# %%
 
 
 all_data[var_of_interest].corr().to_excel(f"{output_folder}/correlation_table.xlsx")
 
 
-# ## Averages (and standard deviations) per year (Figure 1)
+# ## Averages (and standard deviations) per year (Fig. 1D-H, Tables SI3-SI5)
 
-# In[33]:
+# %%
 
 
 named_aggs = []
@@ -243,30 +258,31 @@ all_data_grouped = (all_data
     .agg(named_aggs)
 )
 
+# quantiles of the layer counts, the multiplexity shares and relocation are not exported
+# (too few distinct values); their counts, means and standard deviations are
 problematic = \
     [c for c in all_data_grouped.columns if c[0].startswith("stop") and c[1] in ["median","p10","p25","p75","p90"]] +\
     [c for c in all_data_grouped.columns if c[0].startswith("start") and c[1] in ["median","p10","p25","p75","p90"]] +\
     [c for c in all_data_grouped.columns if c[0].startswith("exchange") and c[1] in ["median","p10","p25","p75","p90"]] +\
-    [c for c in all_data_grouped.columns if c[0].endswith("of_multiplex_ties") or c[0]=="change_gemeente" and c[1] in ["median","p10","p25","p75","p90"]]
+    [c for c in all_data_grouped.columns if (c[0].endswith("of_multiplex_ties") or c[0]=="change_gemeente") and c[1] in ["median","p10","p25","p75","p90"]]
 
 all_data_grouped.drop(columns=problematic).to_excel(f"{output_folder}/all_vars_count_mean_std.xlsx")
 
 
-# ## Number of years in sample
+# ## Number of years in sample (Fig. SI11)
 
-# In[17]:
+# %%
 
 
 num_years_in_sample = pd.DataFrame(all_data.groupby("label").count()[["year"]].value_counts().sort_index())
 num_years_in_sample.reset_index(inplace=True)
 num_years_in_sample.rename(columns={"year":"num_years_in_sample"},inplace=True)
 num_years_in_sample.to_csv(f"{output_folder}/num_years_in_sample.csv",header=True,index=False)
-display(num_years_in_sample)
 
 
-# ## Shifts for different population groups in 10 years (Figure 1)
+# ## Closure by demographic group in 2011 and 2021 (Figs. SI12-SI13)
 
-# In[ ]:
+# %%
 
 
 demographic_vars = [
@@ -294,37 +310,11 @@ with pd.ExcelWriter(f"{output_folder}/difference_table_closure_2011_2021.xlsx",m
         table.to_excel(p,sheet_name = table.index.name,index_label=table.index.name)
 
 
-# ## Timeline clustering results (Figure 2)
+# ## Timeline clustering results (Fig. 3)
 
-# In[116]:
-
-
-_ = copy("data/clustering_closure_results.csv",output_folder)  # RR2: dated output folder
-_ = copy("data/clustering_degree_results.csv",output_folder)  # RR2
-_ = copy("data/clustering_degree_closure_pivot.csv",output_folder)  # RR2
+# %%
 
 
-# ## Population vs individual contributions results (Figure 3)
-
-# In[ ]:
-
-
-_ = copy("data/population_vs_individual.csv",f"{output_folder}")
-_ = copy("data/population_vs_individual_detailed_tables.xlsx",f"{output_folder}")
-
-
-# ## Regression results (Table 1, SI)
-
-# In[39]:
-
-
-_ = copy("data/model_results_df.xlsx","output_control_2025_10_21/")
-
-
-# ## Proportion of missing family links
-
-# In[ ]:
-
-
-
-
+_ = copy("data/clustering_closure_results.csv",output_folder)
+_ = copy("data/clustering_degree_results.csv",output_folder)
+_ = copy("data/clustering_degree_closure_pivot.csv",output_folder)

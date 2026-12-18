@@ -55,7 +55,7 @@ for c in full_data.columns:
 full_data=full_data[mask]
 
 sample_size=full_data.shape[0]
-timelines_sample = full_data.sample(sample_size)
+timelines_sample = full_data.sample(sample_size, random_state=random_seed)  # seeded shuffle: KMeans init depends on row order
 X = timelines_sample.values
 
 # divide by initial EC and subtract 1 to cluster percentages
@@ -129,7 +129,7 @@ full_data=full_data[mask]
 print(full_data.shape)
 
 sample_size=full_data.shape[0]
-timelines_sample = full_data.sample(sample_size)
+timelines_sample = full_data.sample(sample_size, random_state=random_seed)  # seeded shuffle: KMeans init depends on row order
 X = timelines_sample.values
 
 # divide by initial degree and subtract 1 to cluster percentages
