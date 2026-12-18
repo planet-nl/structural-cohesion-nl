@@ -18,7 +18,7 @@ OUT = f"output_{date.today():%Y_%m_%d}/"  # RR2: dated output folder (used by 08
 import os; os.makedirs(OUT, exist_ok=True)  # RR2
 
 
-all_data_original = pd.read_csv(sorted(glob.glob("data/all_data_lagvars_t_*.csv.gz"))[-1],index_col=None,header=0)  # RR2: panel from code/03
+all_data_original = pd.read_csv(sorted(glob.glob("data/panel_*.csv.gz"))[-1],index_col=None,header=0)  # RR2: panel from code/03
 all_data = all_data_original.copy()
 # all_data = all_data_original[all_data_original["year"]>2011].copy()
 layers = ["school","work","family","neighbor","household"]

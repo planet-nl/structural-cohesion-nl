@@ -22,8 +22,9 @@ Inputs
 
 Outputs (data/)
   sample_size.csv                                       active persons of the sample per year
-  all_data_lagvars_t_{date}.csv.gz                      one row per active person-year; level
-                                                        variables are year-t values
+  panel_{date}.csv.gz                                   one row per active person-year: levels of
+                                                        year t, levels of year t-1 (suffix _lag),
+                                                        and changes from t-1 to t
 
 Next: 04_trajectory_clustering.py
 """
@@ -723,15 +724,34 @@ all_data = all_data\
     .select(pl.exclude("active"))
 
 
-# # 3 Save
+# # 3 Level variables of the previous year [t-1]
+# 
+# Each row holds the levels of year t and the changes from t-1 to t. The regressions
+# relate the changes to the levels at the start of the interval, so the levels of
+# year t-1 are added to the row of year t with the suffix `_lag`. They are missing
+# if the person was not active in t-1.
 
 # %%
 
 
-all_data.write_csv(f"data\\all_data_lagvars_t_{RUN_DATE}.csv",include_header=True)  # level variables are year-t values; 07_regressions_robustness_event_study.ipynb adds the t-1 lags
+LEVEL_VARIABLES = ["degree_total", "excess_closure", "log10_excess_closure",
+                   "num_layers", "share_of_multiplex_ties", "avg_same_gemeente"]
+previous_year = all_data\
+    .select(pl.col("label", "year", *LEVEL_VARIABLES))\
+    .with_columns(pl.col("year") + 1)\
+    .rename({c: f"{c}_lag" for c in LEVEL_VARIABLES})
+all_data = all_data.join(previous_year, on=["label", "year"], how="left")
+
+
+# # 4 Save
+
+# %%
+
+
+all_data.write_csv(f"data\\panel_{RUN_DATE}.csv",include_header=True)
 
 
 # %%
 
 
-get_ipython().system(f'gzip -f data/all_data_lagvars_t_{RUN_DATE}.csv')
+get_ipython().system(f'gzip -f data/panel_{RUN_DATE}.csv')

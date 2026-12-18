@@ -41,7 +41,7 @@ _ = copy(sorted(glob.glob("data/global_properties_20*.csv"))[-1],f"{output_folde
 # In[5]:
 
 
-all_data = pd.read_csv(sorted(glob.glob("data/all_data_lagvars_t_*.csv.gz"))[-1])  # RR2: panel from code/03
+all_data = pd.read_csv(sorted(glob.glob("data/panel_*.csv.gz"))[-1])  # RR2: panel from code/03
 # with pd.option_context('display.max_rows',999):
 #     display(all_data.head(2).T)
 
