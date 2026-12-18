@@ -1,11 +1,32 @@
-#!/usr/bin/env python
-# coding: utf-8
+r"""
+02_relocations.py (runs inside the CBS Remote Access environment)
 
-# In[1]:
+For each year 2010-2021, compares every person's municipality, district,
+neighborhood and address object with the previous year. A change of an area code
+counts as a relocation only together with a change of address (see
+03_build_panel.py), because area codes also change when boundaries are redrawn.
+Also computes the distance of the move between neighborhood centroids.
+
+Inputs
+  G:\Bevolking\GBAADRESOBJECTBUS\geconverteerde data\GBAADRESOBJECT2023BUSV1.csv
+                                                     address history of all persons
+  H:\shared_data\{year}\V2\nodes.csv.gz              area codes per person, 2009-2021
+  G:\DataStorage\CPNN\edges_5layers\{year}\nodes.csv.gz
+                                                     node ids and active flags (doi:10.34894/Z3V5RS)
+  H:\shared_data\nodelists\buurt_metadata_{year}.csv.gz
+                                                     neighborhood centroids
+
+Outputs (data/)
+  location_change_{year}_last_year.csv.gz            change_gemeente, change_wijk, change_buurt,
+                                                     change_address_id, move_distance (km)
+
+Next: 03_build_panel.py
+"""
+
+# %%
 
 
 import polars as pl
-import polars.selectors as sel
 import pandas as pd
 from time import time
 import os
@@ -17,13 +38,15 @@ from mlnlib.mln import MultiLayerNetwork
 # 
 # Inputs:
 #  * `"G:\\Bevolking\\GBAADRESOBJECTBUS\\geconverteerde data\\GBAADRESOBJECT2023BUSV1.csv"` latest address database for all years
-#  * `f"H:\\shared_data\\{year}\\V2\\nodes.csv.gz"` node dataframe for each year between 2010 and 2022
+#  * `f"H:\\shared_data\\{year}\\V2\\nodes.csv.gz"` node dataframe with area codes for each year between 2009 and 2021
+#  * `f"G:\\DataStorage\\CPNN\\edges_5layers\\{year}\\nodes.csv.gz"` node ids and active flags of the 5-layer network
+#  * `f"H:\\shared_data\\nodelists\\buurt_metadata_{year}.csv.gz"` buurt centroids
 # 
 # Outputs:
 #  * `data/location_change_{year}_last_year.csv.gz"`
-#     * `change_gemeente ┆ change_wijk ┆ change_buurt ┆ change_address_id ┆ move_distance`
+#     * `change_gemeente`, `change_wijk`, `change_buurt`, `change_address_id`, `move_distance`
 
-# In[2]:
+# %%
 
 
 # reading all registered addresses
@@ -33,7 +56,7 @@ print(f"Done. Total number of records is {nodes_address.shape[0]}.")
 print(nodes_address.head())
 
 
-# In[3]:
+# %%
 
 
 # settings for reading node datafiles
@@ -43,7 +66,7 @@ read_csv_kwargs = dict(
 )
 
 
-# In[4]:
+# %%
 
 
 def get_node_df(year):
@@ -55,7 +78,7 @@ def get_node_df(year):
     start_time = tic
     print("Reading node dataframe...")
     network_node_df = pl.read_csv(f"H:\\shared_data\\{year}\\V2\\nodes.csv.gz",**read_csv_kwargs)
-    # RR2: node ids and active flags of the CPNN network (= the ego-network columns), matched by label;
+    # node ids and active flags of the CPNN network (= the ego-network columns), matched by label;
     # the V2 node file still provides the gemeente/wijk/buurt codes (2009 keeps the V2 ids if CPNN has no 2009)
     cpnn_nodes_file = f"G:\\DataStorage\\CPNN\\edges_5layers\\{year}\\nodes.csv.gz"
     if os.path.exists(cpnn_nodes_file):
@@ -96,7 +119,7 @@ def get_node_df(year):
     return network_node_df
 
 
-# In[5]:
+# %%
 
 
 for year in range(2010,2022):
@@ -117,7 +140,7 @@ for year in range(2010,2022):
     # compare this year's and the previous year's address objects
     # the ids can change even is the address is the same bc of the changes in the administrative division
     # calculate the distance of the move
-    # RR2: match the two years by label only (ids may come from different node lists)
+    # match the two years by label only (ids may come from different node lists)
     compare = network_new_node_df.join(network_old_node_df.drop("id"),on="label",how="left",suffix="_old")\
         .with_columns(
         *[
@@ -144,82 +167,3 @@ for year in range(2010,2022):
     os.system(f"gzip -f data/location_change_{year}_last_year.csv")
     toc = time()
     print(f"Done in {toc-tic:.1f}s.")
-
-
-# In[2]:
-
-
-# population each year who changed one of the administrative units (if administrative units are just redrawn it does not matter!)
-res = {}
-for year in range(2010,2022):
-    move_data = pl.read_csv(f'data/location_change_{year}_last_year.csv.gz')
-    res[year] = move_data\
-        .filter(pl.col("active"))\
-        .with_columns(
-            pl.col(f"change_{level}")*pl.col("change_address_id").alias(f"change_{level}") for level in ["gemeente","wijk","buurt"]\
-        )\
-    .   select(
-            pl.col("active"),
-            *[pl.col(f"change_{level}") for level in ["gemeente","wijk","buurt"]]
-        )\
-        .sum()
-    
-res = pd.DataFrame.from_dict(res,orient="index",columns=res[2010].columns)
-for c in res:
-    res[c] = res[c].map(lambda l: l[0])
-    res[f"perc_{c}"] = res[c] / res["active"]*100
-
-
-# In[3]:
-
-
-res = res[["active",*[f"perc_change_{level}"  for level in ["gemeente","wijk","buurt"]]]].reset_index().rename(columns={"index":"year"})
-res
-
-
-# In[4]:
-
-
-res.to_csv("output_control_2025_05_13/relocation_percentages.csv",index=False,header=True)
-
-
-# In[42]:
-
-
-# plotting the total shares
-import matplotlib.pyplot as plt
-
-for level in ["gemeente","wijk","buurt"]:
-    plt.plot(res["year"],res[f"change_{level}"]/res["active"],label=level)
-plt.legend()
-plt.ylabel("Share of population who moved")
-plt.xlabel("Year")
-
-
-# I don't use this part, but this aggregates the number of moves across multiple years.
-
-# In[61]:
-
-
-# calculating whether people moved between given years
-start_year = 2011
-end_year = 2021
-
-base_data = pl.read_csv(f'data/location_change_{start_year}_last_year.csv.gz',columns=["id","label"])
-
-for year in range(start_year+1,end_year+1):
-    print(year, end=", ")
-    move_data = pl.read_csv(f'data/location_change_{year}_last_year.csv.gz').with_columns(pl.col(f"change_{level}")*pl.col("change_address_id").alias(f"change_{level}") for level in ["gemeente","wijk","buurt"])
-    base_data = base_data.join(move_data,on=["id","label"],suffix=f"_{year}")
-
-move = base_data.with_columns(
-    (pl.sum_horizontal(sel.contains("gemeente")) > 1).cast(pl.Int8).alias(f"move")
-).select(
-    pl.col(c) for c in ["id","label","move"]
-)
-
-print("Number of total moves:",move[f"move"].sum())
-print("Writing...")
-move.write_csv(f"move_gemeente_{start_year}_{end_year}.csv")
-print("Done.")
-
