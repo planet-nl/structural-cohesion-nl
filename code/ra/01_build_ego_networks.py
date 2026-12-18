@@ -184,6 +184,9 @@ for year in range(2010,2022):
     print(f"\tLoaded in {toc-tic:.1f}s.")
     tic = toc
     print(f"\tCalculating excess closure...")
+    # the edge files store the layer bits as uint8: widen the type, or the triangle counts
+    # in the matrix products of get_excess_closure overflow
+    popnet.A = popnet.A.astype(np.int64)
     temp = popnet.get_excess_closure(selected_nodes = sample_50k["label"].tolist())
     output = open(f"data/excess_closure_raw_{RUN_DATE}.csv","a")
     output.write(json.dumps(temp))

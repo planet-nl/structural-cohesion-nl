@@ -62,6 +62,12 @@ _ = copy(sorted(glob.glob("data/global_properties_20*.csv"))[-1],f"{output_folde
 
 
 all_data = pd.read_csv(sorted(glob.glob("data/panel_*.csv.gz"))[-1])  # latest panel from 03_build_panel.py
+# study period: levels 2011-2021, yearly changes 2011->2012 ... 2020->2021
+all_data = all_data[all_data["year"] >= 2011]
+changes = [c for c in all_data.columns
+           if c.startswith(("delta_", "change_", "start_", "stop_", "exchange_", "share_move", "move_distance", "both_work"))
+           or c.endswith("_lag")]
+all_data.loc[all_data["year"] == 2011, changes] = np.nan  # the 2011 rows hold the 2010->2011 change
 
 
 # %%
@@ -109,7 +115,7 @@ def get_yearly_distr(var,low=0,high=1,bw=0.01,bw_digits=2,is_categorical=True,re
 
 # sample sizes (Table SI6)
 sample_sizes = pd.concat([
-    pd.read_csv("data/sample_size.csv",index_col=0),
+    pd.read_csv("data/sample_size.csv",index_col=0).loc[2011:],
     (all_data[~all_data["delta_degree"].isnull()]
         .groupby("year")
         .count()[["label"]]
@@ -127,7 +133,7 @@ sample_sizes = pd.concat([
         .rename(columns={"label":"panel_sample_size_>age=12"})
     )
 ],axis=1).fillna(0)
-sample_sizes.to_csv(f"{output_folder}/sample_sizes.csv",header=True,index=False)
+sample_sizes.to_csv(f"{output_folder}/sample_sizes.csv",header=True,index=True,index_label="year")
 
 
 # %%
@@ -145,7 +151,7 @@ distr = get_yearly_distr("num_layers")
 distribution_output_collection.append(distr)
 distr = get_yearly_distr("clustering_coefficient",0.1,1,0.05,2,is_categorical=False)
 distribution_output_collection.append(distr)
-distr = get_yearly_distr("excess_closure",0.025,1,0.025,3,is_categorical=False)
+distr = get_yearly_distr("excess_closure",0.025,0.975,0.025,3,is_categorical=False)  # bins end at 0.95: the last bin held fewer than 10 persons in 2012
 distribution_output_collection.append(distr)
 distr = get_yearly_distr("share_of_multiplex_ties",0,0.07,0.005,3,is_categorical=False)
 distribution_output_collection.append(distr)
